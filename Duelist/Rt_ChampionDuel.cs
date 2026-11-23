@@ -2,9 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Xml.Linq;
 using UnityEngine;
 
 namespace Duelist
@@ -102,7 +99,7 @@ namespace Duelist
 
         public override Challenge.challengeStat getChallengeType()
         {
-            return Challenge.challengeStat.OTHER;
+            return Challenge.challengeStat.MIGHT;
         }
 
         public override bool valid()
@@ -243,7 +240,6 @@ namespace Duelist
             }
 
             ua.task = null;
-            target.task = null;
         }
 
         public override double getComplexity()

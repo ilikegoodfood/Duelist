@@ -12,6 +12,10 @@ namespace Duelist
 {
     public class BattleAgents_Duel : BattleAgents
     {
+        private UA winner = null;
+
+        private int winnerDamage = 0;
+
         public BattleAgents_Duel(UA att, UA def)
             : base(att, def)
         {
@@ -59,7 +63,18 @@ namespace Duelist
                 return true;
             }
 
-            if (state == 0 && round > 0)
+            if (winner != null)
+            {
+                if (att == winner)
+                {
+                    outcome = OUTCOME_RETREAT_DEF;
+                }
+                else
+                {
+                    outcome = OUTCOME_RETREAT_ATT;
+                }
+            }
+            else if (state == 0 && round > 0)
             {
                 if (checkAIRetreat(popup))
                 {
@@ -67,7 +82,7 @@ namespace Duelist
                 }
             }
 
-            return skirmish && round == 2;
+            return winner != null || (skirmish && round == 2);
         }
 
         public int getAttackStatLimited(UA ua)
@@ -76,6 +91,17 @@ namespace Duelist
             foreach (Trait trait in ua.person.traits)
             {
                 result += trait.getAttackChange();
+            }
+
+            for (int i = 0; i < ua.person.items.Length; i++)
+            {
+                Item item = ua.person.items[i];
+                if (item == null)
+                {
+                    continue;
+                }
+
+                result += item.getAttackBonus();
             }
 
             return Math.Max(0, result);
@@ -87,6 +113,17 @@ namespace Duelist
             foreach (Trait trait in ua.person.traits)
             {
                 result += trait.getDefenceChange();
+            }
+
+            for (int i = 0; i < ua.person.items.Length; i++)
+            {
+                Item item = ua.person.items[i];
+                if (item == null)
+                {
+                    continue;
+                }
+
+                result += item.getDefenceBonus();
             }
 
             return Math.Max(0, result);
@@ -114,6 +151,17 @@ namespace Duelist
                 them.isDead = true;
                 me.person.statistic_kills++;
                 me.onBattleKill(this, me, them, me, them);
+            }
+            else if (winner == null && rolloverDmg > 0)
+            {
+                winner = me;
+                winnerDamage = rolloverDmg;
+                popup?.addMsg(me.getName() + " scored first blood against " + them.getName() + ". The duel will conclude at the end of this round.", Color.red);
+            }
+            else if (rolloverDmg > winnerDamage)
+            {
+                winner = me;
+                winnerDamage = rolloverDmg;
             }
         }
 

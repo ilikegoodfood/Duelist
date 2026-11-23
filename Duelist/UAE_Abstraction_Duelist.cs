@@ -68,7 +68,7 @@ namespace Duelist
 
         public override int getStatIntrigue()
         {
-            return 3;
+            return 4;
         }
 
         public override int getStatCommand()

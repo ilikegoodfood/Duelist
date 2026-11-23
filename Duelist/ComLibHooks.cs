@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace Duelist
 {
@@ -19,13 +20,102 @@ namespace Duelist
 
         public void onMoveTaken(Unit u, Location locA, Location locB)
         {
+            if (!CommunityLib.ModCore.Get().data.isPlayerTurn || locA == locB)
+            {
+                return;
+            }
+
+            if (!(u is UA ua) || ua is UAEN)
+            {
+                return;
+            }
+
+            UAE_Duelist duelist = ua as UAE_Duelist;
+            ModCore core = ModCore.Get();
+            if (core.tryGetDualistsAtLocation(locA, out List<UAE_Duelist> duelists))
+            {
+                for (int i = 0; i < duelists.Count; i++)
+                {
+                    UAE_Duelist other = duelists[i];
+                    if (other == duelist)
+                    {
+                        continue;
+                    }
+
+                    Rt_Duel duel = other.duels.FirstOrDefault(d => d.target == ua);
+                    if (duel != null)
+                    {
+                        other.rituals.Remove(duel);
+                        other.duels.Remove(duel);
+                    }
+                }
+
+                if (duelist != null)
+                {
+                    if (duelists.Remove(duelist) && duelists.Count == 0)
+                    {
+                        core.duelistsByLocation.Remove(locA);
+                    }
+                }
+            }
+
+            if (duelist != null)
+            {
+                if (!core.tryGetDualistsAtLocation(locB, out duelists))
+                {
+                    core.duelistsByLocation.Add(locB, new List<UAE_Duelist> { duelist });
+                }
+                else if (!duelists.Contains(duelist))
+                {
+                    duelists.Add(duelist);
+                }
+
+                foreach (Rt_Duel duel in duelist.duels)
+                {
+                    duelist.rituals.Remove(duel);
+                }
+                duelist.duels.Clear();
+
+                foreach (Unit otherU in locB.units)
+                {
+                    if (!(otherU is UA otherUa) || otherU is UAEN || otherUa.isDead || otherU == duelist || (otherU.isCommandable() && duelist.isCommandable()))
+                    {
+                        continue;
+                    }
+
+                    Rt_Duel duel = new Rt_Duel(locB, otherUa);
+                    duelist.duels.Add(duel);
+                    duelist.rituals.Add(duel);
+                }
+            }
+
+            if (core.tryGetDualistsAtLocation(locB, out duelists))
+            {
+                foreach (UAE_Duelist other in duelists)
+                {
+                    if (other == duelist || other.isDead || (other.isCommandable() && ua.isCommandable()))
+                    {
+                        continue;
+                    }
+
+                    if (!other.duels.Any(d => d.target == ua))
+                    {
+                        Rt_Duel duel = new Rt_Duel(locB, ua);
+                        other.duels.Add(duel);
+                        other.rituals.Add(duel);
+                    }
+                }
+            }
+
+            /* LEGACY CODE
             foreach (T_Champion champion in ModCore.Get().champions)
             {
-                if (champion.person != null && champion.person.unit != null && champion.person.unit.location == locB)
+                if (champion.getLocation() == locB)
                 {
                     champion.populateDuels();
                 }
             }
+            */
         }
 
         public BattleAgents onAgentBattleStarts(UA att, UA def)
@@ -41,12 +131,13 @@ namespace Duelist
 
             if (def.person != null)
             {
-                T_HonourableDuel duel = (T_HonourableDuel)def.person.traits.FirstOrDefault(t => t is T_HonourableDuel);
-                if (duel != null && duel.cooldown <= 0)
+                if (def.person.traits.FirstOrDefault(t => t is T_HonourableDuel) != null)
                 {
-                    //Console.WriteLine("Duelist: Duel Started");
-                    duel.use();
-                    return new BattleAgents_Duel(att, def);
+                    if (!(att is UAE))
+                    {
+                        //Console.WriteLine("Duelist: Duel Started");
+                        return new BattleAgents_Duel(att, def);
+                    }
                 }
             }
 

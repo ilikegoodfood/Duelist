@@ -14,9 +14,79 @@ namespace Duelist
 
         private ComLibHooks comLibHooks;
 
+        public int majorVersion = 0;
+
         private Dictionary<UA, Ch_ChallengeToDuel> duelChallenges;
 
         public List<Tuple<UA, UA>> pendingDuels;
+
+        public Dictionary<Location, List<UAE_Duelist>> duelistsByLocation;
+
+        public bool tryGetDualistsAtLocation(Location loc, out List<UAE_Duelist> duelists)
+        {
+            if (loc == null)
+            {
+                duelists = null;
+                return false;
+            }
+
+            if (duelistsByLocation == null) // If not intialised, create the dictionary and initialize it.
+            {
+                duelistsByLocation = new Dictionary<Location, List<UAE_Duelist>>();
+
+                duelists = new List<UAE_Duelist>();
+
+                foreach (Location l in loc.map.locations)
+                {
+                    foreach (Unit u in l.units)
+                    {
+                        if (!(u is UAE_Duelist duelist) || duelist.isDead)
+                        {
+                            continue;
+                        }
+
+                        duelists.Add(duelist);
+                    }
+
+                    if (duelists.Count > 0)
+                    {
+                        duelistsByLocation.Add(l, duelists.ToList());
+                        duelists.Clear();
+                    }
+                }
+
+                return duelistsByLocation.TryGetValue(loc, out duelists);
+            }
+
+            if (!duelistsByLocation.TryGetValue(loc, out duelists))
+            {
+                return false;
+            }
+
+            if (duelists == null || duelists.Count == 0)
+            {
+                duelistsByLocation.Remove(loc);
+                return false;
+            }
+
+            for (int i = duelists.Count - 1; i >= 0; i--)
+            {
+                UAE_Duelist duelist = duelists[i];
+                if (duelist == null || duelist.isDead || duelist.location != loc)
+                {
+                    duelists.RemoveAt(i);
+                }
+            }
+
+            if (duelists.Count == 0)
+            {
+                duelistsByLocation.Remove(loc);
+                duelists = null;
+                return false;
+            }
+
+            return true;
+        }
 
         public List<T_Champion> champions;
 
@@ -48,6 +118,7 @@ namespace Duelist
         public override void beforeMapGen(Map map)
         {
             modCore = this;
+            majorVersion = 2;
 
             Get().getModKernels(map);
 
@@ -90,6 +161,43 @@ namespace Duelist
                     }
                 }
             }
+
+            updateSave(map);
+        }
+
+        private void updateSave(Map map)
+        {
+            if (majorVersion != 2)
+            {
+                majorVersion = 2;
+                // Throw update message.
+
+                foreach (Location loc in map.locations)
+                {
+                    foreach (Unit u in loc.units)
+                    {
+                        if (!(u is UAE_Duelist duelist))
+                        {
+                            continue;
+                        }
+
+                        if (!tryGetDualistsAtLocation(loc, out List<UAE_Duelist> duelists))
+                        {
+                            duelistsByLocation.Add(loc, new List<UAE_Duelist> { duelist });
+                        }
+                        else if (duelists == null)
+                        {
+                            duelistsByLocation[loc] = new List<UAE_Duelist> { duelist };
+                        }
+                        else if (!duelists.Contains(duelist))
+                        {
+                            duelists.Add(duelist);
+                        }
+
+                        duelist.repopulateDuels();
+                    }
+                }
+            }
         }
 
         private void getModKernels(Map map)
@@ -121,71 +229,76 @@ namespace Duelist
 
         public override void onTurnStart(Map map)
         {
-            if (map.burnInComplete)
+            if (!map.burnInComplete)
             {
-                foreach (Unit unit in map.units)
-                {
-                    if (unit is UA ua && ua.homeLocation != -1 && !ua.isCommandable() && !(ua is UAEN) && ua.person != null && ua != map.awarenessManager.chosenOne)
-                    {
-                        Location home = map.locations[unit.homeLocation];
-                        if (home.settlement is SettlementHuman settlementHuman)
-                        {
-                            Ch_ChallengeToDuel duel = (Ch_ChallengeToDuel)settlementHuman.customChallenges.FirstOrDefault(ch => ch is Ch_ChallengeToDuel d && d.target == ua);
-                            if (duel == null)
-                            {
-                                duel = new Ch_ChallengeToDuel(home, ua);
-                                settlementHuman.customChallenges.Add(duel);
-                            }
+                return;
+            }
 
-                            if (!duelChallenges.ContainsKey(ua))
-                            {
-                                duelChallenges.Add(ua, duel);
-                            }
-                        }
-                    }
+            Dictionary<UA, Ch_ChallengeToDuel> oldDuelChallenges = new Dictionary<UA, Ch_ChallengeToDuel>(duelChallenges); // Copy the current duel challenges to a local dictionary.
+            duelChallenges.Clear(); // Clear the original for repopulation.
+            foreach (Unit unit in map.units) // Check all units for those valid as targets for the Challenge To Duel challenge at their home locations, recording, and conditionally instantiating, the challenges for valid targets.
+            {
+                if (unit.isDead || unit.isCommandable())
+                {
+                    continue;
                 }
 
-                List<UA> keysToRemove = new List<UA>();
-                foreach (KeyValuePair<UA, Ch_ChallengeToDuel> kvp in duelChallenges)
+                if (!(unit is UA ua) || unit is UAEN)
                 {
-                    if (kvp.Key.isDead || !kvp.Key.location.units.Contains(kvp.Key) || kvp.Key.isCommandable() || kvp.Key == map.awarenessManager.chosenOne)
-                    {
-                        keysToRemove.Add(kvp.Key);
-
-                        if (kvp.Value.location.settlement is SettlementHuman settlementHuman)
-                        {
-                            Ch_ChallengeToDuel duel = (Ch_ChallengeToDuel)settlementHuman.customChallenges.FirstOrDefault(ch => ch is Ch_ChallengeToDuel d && d.target == kvp.Key);
-                            if (duel != null)
-                            {
-                                settlementHuman.customChallenges.Remove(duel);
-                            }
-                        }
-                    }
+                    continue;
                 }
 
-                foreach (UA key in keysToRemove)
+                if (ua == map.awarenessManager.chosenOne)
                 {
-                    duelChallenges.Remove(key);
+                    continue;
+                }
+
+                if (ua.person == null || ua.homeLocation < 0 || ua.homeLocation >= map.locations.Count)
+                {
+                    continue;
+                }
+
+                Location home = map.locations[unit.homeLocation];
+
+                if (!(home.settlement is SettlementHuman settlementHuman))
+                {
+                    continue;
+                }
+
+                Ch_ChallengeToDuel duel = (Ch_ChallengeToDuel)settlementHuman.customChallenges.FirstOrDefault(ch => ch is Ch_ChallengeToDuel d && d.target == ua);
+                if (duel == null) // If the agent is a valid target, but their home location does not have the corresponding challenge, create and add it.
+                {
+                    duel = new Ch_ChallengeToDuel(home, ua);
+                    settlementHuman.customChallenges.Add(duel);
+                } // Otherwise use the existing challenge.
+
+                duelChallenges.Add(ua, duel);
+            }
+
+            foreach (KeyValuePair<UA, Ch_ChallengeToDuel> kvp in oldDuelChallenges) // Go through all previously recorded Challenge To Duel challenges.
+            {
+                UA ua = kvp.Key;
+                Ch_ChallengeToDuel oldDuel = kvp.Value;
+                if (!duelChallenges.TryGetValue(ua, out Ch_ChallengeToDuel currentDuel) || currentDuel != oldDuel)
+                {
+                    oldDuel.location.settlement?.customChallenges.Remove(oldDuel);
                 }
             }
 
-            foreach (T_Champion champion in champions.ToList())
+            foreach (KeyValuePair<Location, List<UAE_Duelist>> kvp in duelistsByLocation.ToList())
             {
-                if (champion.person == null || !champion.person.traits.Contains(champion))
+                Location loc = kvp.Key;
+                List<UAE_Duelist> duelists = kvp.Value;
+                if (duelists == null || duelists.Count == 0)
                 {
-                    champions.Remove(champion);
+                    duelistsByLocation.Remove(loc);
+                    continue;
                 }
-            }
-        }
 
-        public override void onPersonRecycled(Person person)
-        {
-            foreach (T_Champion champion in champions.ToList())
-            {
-                if (champion.person == person)
+                for (int i = duelists.Count - 1; i >= 0; i--)
                 {
-                    champions.Remove(champion);
-                    break;
+                    UAE_Duelist duelist = duelists[i];
+                    duelist.repopulateDuels();
                 }
             }
         }
@@ -194,10 +307,20 @@ namespace Duelist
         {
             if (ua.task is Task_PerformChallenge tChallenge && tChallenge.challenge is Rt_ChampionDuel duel)
             {
+                if (duel.target.location != ua.location)
+                {
+                    ua.task = null;
+                    return;
+                }
                 duel.onImmediateBegin(ua);
             }
             else if (ua.task is Task_GoToPerformChallenge tGoChallenge && tGoChallenge.challenge is Rt_ChampionDuel duel2)
             {
+                if (duel2.target.location != ua.location)
+                {
+                    ua.task = null;
+                    return;
+                }
                 duel2.onImmediateBegin(ua);
             }
         }

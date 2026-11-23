@@ -71,6 +71,7 @@
     <Compile Include="ModCore.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Rt_ChampionDuel.cs" />
+    <Compile Include="Rt_Duel.cs" />
     <Compile Include="Task_AttendDuel.cs" />
     <Compile Include="T_Champion.cs" />
     <Compile Include="T_Famous.cs" />

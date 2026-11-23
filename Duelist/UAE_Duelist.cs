@@ -10,6 +10,8 @@ namespace Duelist
 {
     public class UAE_Duelist : UAE
     {
+        public List<Rt_Duel> duels = new List<Rt_Duel>();
+
         public UAE_Duelist(Location loc, Society sg)
             : base(loc, sg)
         {
@@ -28,7 +30,7 @@ namespace Duelist
 
             person.stat_might = 4;
             person.stat_lore = 1;
-            person.stat_intrigue = 3;
+            person.stat_intrigue = 4;
             person.stat_command = 1;
             person.isMale = true;
             person.age = 21;
@@ -69,7 +71,7 @@ namespace Duelist
             return new List<Trait>
             { 
                 new T_Famous(),
-                new T_HonourableDuel(),
+                //new T_HonourableDuel(),
                 new T_Champion()
             };
         }
@@ -121,7 +123,54 @@ namespace Duelist
                 return EventManager.getImg("Duelist.duelist_old_human.png");
             }
 
-            return EventManager.getImg("Duelist.duelist_human.png"); ;
+            return EventManager.getImg("Duelist.duelist_human.png");
+        }
+
+        public virtual void repopulateDuels()
+        {
+            if (duels == null)
+            {
+                duels = new List<Rt_Duel>();
+            }
+
+            if (isDead || !location.units.Contains(this))
+            {
+                duels.Clear();
+                if(ModCore.Get().tryGetDualistsAtLocation(location, out List<UAE_Duelist> duelists) && duelists.Remove(this) && duelists.Count == 0)
+                {
+                    ModCore.Get().duelistsByLocation.Remove(location);
+                }
+                return;
+            }
+
+            HashSet<UA> validTargets = new HashSet<UA>();
+            foreach (Unit otherU in location.units)
+            {
+                if (!(otherU is UA otherUa) || otherU is UAEN || otherU.isDead || otherU == this || (otherU.isCommandable() && isCommandable()))
+                {
+                    continue;
+                }
+
+                Rt_Duel duel = (Rt_Duel)rituals.FirstOrDefault(rt => rt is Rt_Duel cd && cd.target == otherU);
+                if (duel == null)
+                {
+                    duel = new Rt_Duel(location, otherUa);
+                    rituals.Add(duel);
+                    duels.Add(duel);
+                }
+
+                validTargets.Add(otherUa);
+            }
+
+            for (int j = duels.Count - 1; j >= 0; j--)
+            {
+                Rt_Duel duel = duels[j];
+                if (!validTargets.Contains(duel.target))
+                {
+                    rituals.Remove(duel);
+                    duels.RemoveAt(j);
+                }
+            }
         }
     }
 }

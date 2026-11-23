@@ -1,12 +1,13 @@
 ﻿using Assets.Code;
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Duelist
 {
+    /* LEGACY CLASS
+     * This class is maintained solely to maintain save compatibility with earlier versions.
+     * Broad portions of it's functionality have been replaced with cleanup logic.
+     */
     public class T_Champion : Trait
     {
         public Person person = null;
@@ -28,64 +29,98 @@ namespace Duelist
             this.person = person;
             duels = new List<Rt_ChampionDuel>();
 
-            ModCore.Get().champions.Add(this);
+            //ModCore.Get().champions.Add(this);
 
-            //Console.WriteLine("Duelist: Grand Champion Aquired");
             populateDuels();
         }
 
         public override void onMove(Location current, Location dest)
         {
-            //Console.WriteLine("Duelist: Grand Champion moved");
             populateDuels(dest);
         }
 
         public override void turnTick(Person p)
         {
-            //Console.WriteLine("Duelist: Grand Champion turn ticked");
             populateDuels();
+        }
+
+        public Location getLocation()
+        {
+            if (person == null || person.unit == null)
+            {
+                return null;
+            }
+            return person.unit.location;
         }
 
         public void populateDuels(Location loc = null)
         {
-            //Console.WriteLine("Duelist: Populating duels");
-            if (person.unit != null)
+            if (person == null || person.unit == null)
             {
-                if (loc == null)
-                {
-                    loc = person.unit.location;
-                }
+                return;
+            }
 
-                //Console.WriteLine("Duelist: Grand Champion has unit");
-                foreach (Rt_ChampionDuel duel in duels)
-                {
-                    person.unit.rituals.Remove(duel);
-                }
-                duels.Clear();
-                //Console.WriteLine("Duelist: Cleaned old duels from Grand Champion");
+            // Cleanup logic.
+            if (ModCore.Get().champions != null)
+            {
+                ModCore.Get().champions.Remove(this);
+            }
 
-                foreach (Unit u in loc.units)
+            for (int i = person.unit.rituals.Count - 1; i >= 0; i--)
+            {
+                if (person.unit.rituals[i] is Rt_ChampionDuel)
                 {
-                    if (!(u is UA ua) || u is UAE || ua.isDead || u == person.unit || u.isCommandable())
-                    {
-                        //Console.WriteLine("Duelist: Found inval;id unit");
-                        continue;
-                    }
-
-                    if ((ua.task is Task_AttackUnit att && att.target is UA) || (ua.task is Task_AttackUnitWithEscort attEscort && attEscort.target is UA))
-                    {
-                        //Console.WriteLine("Duelist: Found valid Unit");
-                        Rt_ChampionDuel duel = (Rt_ChampionDuel)person.unit.rituals.FirstOrDefault(rt => rt is Rt_ChampionDuel cd && cd.target == u);
-                        if (duel == null)
-                        {
-                            //Console.WriteLine("Duelist: Created new duel");
-                            duel = new Rt_ChampionDuel(person.unit.location, ua);
-                            person.unit.rituals.Add(duel);
-                            duels.Add(duel);
-                        }
-                    }
+                    person.unit.rituals.RemoveAt(i);
                 }
             }
+
+            if (!(person.unit is UAE_Duelist dualist))
+            {
+                return;
+            }
+
+            // TO-DO: Fire "Replace Depreciated Trait" event here.
+
+
+
+            /* LEGACY CODE
+            if (loc == null)
+            {
+                loc = person.unit.location;
+            }
+
+            HashSet<UA> validTargets = new HashSet<UA>();
+            foreach (Unit u in loc.units)
+            {
+                if (!(u is UA ua) || u is UAEN || ua.isDead || u == person.unit || (person.unit.isCommandable() && u.isCommandable()))
+                {
+                    continue;
+                }
+
+                if ((ua.task is Task_AttackUnit att && att.target is UA) || (ua.task is Task_AttackUnitWithEscort attEscort && attEscort.target is UA))
+                {
+                    Rt_ChampionDuel duel = (Rt_ChampionDuel)person.unit.rituals.FirstOrDefault(rt => rt is Rt_ChampionDuel cd && cd.target == u);
+                    if (duel == null)
+                    {
+                        duel = new Rt_ChampionDuel(person.unit.location, ua);
+                        person.unit.rituals.Add(duel);
+                        duels.Add(duel);
+                    }
+
+                    validTargets.Add(ua);
+                }
+            }
+
+            for (int i = duels.Count - 1; i >= 0; i--)
+            {
+                Rt_ChampionDuel duel = duels[i];
+                if (!validTargets.Contains(duel.target))
+                {
+                    person.unit.rituals.Remove(duel);
+                    duels.RemoveAt(i);
+                }
+            }
+            */
         }
     }
 }
